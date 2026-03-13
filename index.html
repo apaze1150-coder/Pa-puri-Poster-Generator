@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pañpuri Poster Generator (Pro Fix - White BG)</title>
+    <!-- โหลดฟอนต์ -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;500;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Prompt:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body {
+            background-color: #e0e0e0;
+            font-family: 'Prompt', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px;
+            margin: 0;
+            user-select: none; /* ป้องกันการลากคลุมตัวหนังสือขยับ */
+        }
+
+        /* --- Controls --- */
+        .controls {
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .control-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .control-group {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            background: #f9f9f9;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #eee;
+        }
+
+        .btn {
+            background-color: #000;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: 'Prompt', sans-serif;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: 0.2s;
+            width: 100%;
+        }
+        .btn:hover { background-color: #444; transform: translateY(-1px); }
+        .btn-outline { background: white; border: 1px solid #ddd; color: #333; }
+        .btn-outline:hover { background: #fff; border-color: #bbb; }
+        
+        .btn-row { display: flex; gap: 5px; }
+
+        .btn-delete {
+            flex: 0 0 40px; background-color: #fff0f0; border: 1px solid #ffcccc; color: #dc3545; padding: 0;
+        }
+        .btn-delete:hover { background-color: #ffe6e6; border-color: #ffadad; }
+        
+        .toggle-btn {
+            padding: 10px; border: 2px solid #ddd; background: white; cursor: pointer;
+            border-radius: 8px; font-weight: 500; flex: 1; text-align: center;
+        }
+        .toggle-btn.active { background: #000; color: white; border-color: #000; }
+
+        input[type="range"] { width: 100%; cursor: pointer; }
+        label { font-size: 0.8rem; color: #666; display: flex; justify-content: space-between; }
+        input[type="file"] { display: none; }
+
+        /* --- Poster Wrapper --- */
+        .poster-wrapper {
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        .poster-container {
+            background-color: white;
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+            overflow: hidden; /* สำคัญ: ตัดส่วนเกินของภาพออก */
+            display: flex;
+        }
+
+        .poster-container.portrait { width: 148mm; height: 210mm; flex-direction: column; }
+        .poster-container.landscape { width: 210mm; height: 148mm; flex-direction: row; }
+
+        /* --- Visual Area (Image Draggable) --- */
+        .visual-area {
+            position: relative;
+            overflow: hidden;
+            background-color: #ffffff; /* สีขาว */
+            cursor: move; /* Icon มือจับ */
+        }
+        .portrait .visual-area { position: absolute; width: 100%; height: 100%; z-index: 0; }
+        .landscape .visual-area { width: 50%; height: 100%; z-index: 0; order: 1; }
+
+        /* ตัวรูปภาพหลัก */
+        #productImgDisplay {
+            position: absolute;
+            top: 0; left: 0;
+            transform-origin: 0 0; /* จุดหมุนมุมซ้ายบน */
+            will-change: width, height, top, left; /* Performance hint */
+        }
+
+        .overlay-gradient {
+            position: absolute; bottom: 0; left: 0; width: 100%; height: 60%;
+            background: linear-gradient(to top, rgba(255,255,255,1) 15%, rgba(255,255,255,0.8) 40%, rgba(255,255,255,0) 100%);
+            display: none; pointer-events: none; /* ให้คลิกทะลุไปโดนรูปได้ */
+        }
+        .portrait .overlay-gradient { display: block; }
+
+        /* --- Content Layer --- */
+        .layout-layer {
+            position: relative; z-index: 10; display: flex; flex-direction: column; pointer-events: none; /* ให้คลิกทะลุไปโดนรูป */
+        }
+        /* เปิด pointer-events เฉพาะส่วนที่ต้องแก้ข้อความ */
+        .editable { pointer-events: auto; }
+
+        .portrait .layout-layer { width: 100%; height: 100%; justify-content: space-between; }
+        .landscape .layout-layer {
+            width: 50%; height: 100%; background: white; justify-content: center;
+            padding: 0 10mm; order: 2; box-sizing: border-box; border-left: 1px solid #f0f0f0;
+        }
+
+        .poster-header { text-align: center; }
+        .portrait .poster-header { padding-top: 12mm; }
+        .landscape .poster-header { margin-bottom: 5mm; }
+
+        .brand-name { font-family: 'Playfair Display', serif; font-weight: 700; color: #000; text-transform: uppercase; line-height: 1; }
+        .portrait .brand-name { font-size: 24pt; }
+        .landscape .brand-name { font-size: 20pt; }
+
+        .tagline { font-family: 'Noto Sans SC', sans-serif; color: #666; letter-spacing: 2px; text-transform: uppercase; margin-top: 2mm; }
+        .portrait .tagline { font-size: 9pt; }
+        .landscape .tagline { font-size: 7pt; }
+
+        .content-area { text-align: center; }
+        .portrait .content-area { padding: 0 8mm 15mm 8mm; }
+
+        .main-headline { font-family: 'Noto Sans SC', serif; font-weight: 700; color: #000; line-height: 1.2; }
+        .portrait .main-headline { font-size: 22pt; margin-bottom: 2mm; }
+        .landscape .main-headline { font-size: 18pt; margin-bottom: 2mm; }
+        
+        .sub-headline { font-family: 'Playfair Display', serif; color: #444; font-style: italic; }
+        .portrait .sub-headline { font-size: 10pt; margin-bottom: 6mm; }
+        .landscape .sub-headline { font-size: 9pt; margin-bottom: 4mm; }
+
+        .feature-pills { display: flex; justify-content: center; gap: 3mm; flex-wrap: wrap; }
+        .portrait .feature-pills { margin-bottom: 8mm; }
+        .landscape .feature-pills { margin-bottom: 5mm; }
+
+        .pill { background: rgba(0,0,0,0.05); padding: 4px 10px; border-radius: 20px; font-family: 'Noto Sans SC', sans-serif; color: #333; border: 1px solid #ddd; }
+        .portrait .pill { font-size: 8pt; }
+        .landscape .pill { font-size: 7pt; }
+
+        .qr-wrapper {
+            background: white; padding: 8px; border: 1px solid #eee;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08); margin: 0 auto; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            width: 120px; height: 120px; pointer-events: auto; /* ให้ปรับขนาดได้ */
+        }
+        .portrait .qr-wrapper { margin-bottom: 5mm; }
+        .landscape .qr-wrapper { margin-bottom: 3mm; }
+
+        #qrImgDisplay { width: 100%; height: 100%; object-fit: contain; }
+
+        .footer-text { font-family: 'Noto Sans SC', sans-serif; color: #888; line-height: 1.4; }
+        .portrait .footer-text { font-size: 8pt; }
+        .landscape .footer-text { font-size: 7pt; }
+        .footer-highlight { color: #d32f2f; font-weight: 500; margin-top: 3px; }
+        .editable:hover { outline: 1px dashed #bbb; cursor: text; background: rgba(255,255,0,0.1); }
+        
+        .hint-text { font-size: 0.8rem; color: #888; text-align: center; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <h2 style="margin:0; text-align:center;">🖨️ เครื่องมือสร้างป้าย Pañpuri</h2>
+        
+        <div class="control-row">
+            <div class="toggle-btn active" onclick="setOrientation('portrait')" id="btn-portrait">
+                ↕️ A5 แนวตั้ง (Portrait)
+            </div>
+            <div class="toggle-btn" onclick="setOrientation('landscape')" id="btn-landscape">
+                ↔️ A5 แนวนอน (Landscape)
+            </div>
+        </div>
+
+        <hr style="border:0; border-top:1px solid #eee; width:100%;">
+
+        <div class="control-row">
+            <!-- Product Control Group -->
+            <div class="control-group">
+                <div class="btn-row">
+                    <button class="btn btn-outline" onclick="document.getElementById('productInput').click()">
+                        🖼️ รูปสินค้า
+                    </button>
+                    <button class="btn btn-delete" onclick="resetImage('productImgDisplay')" title="ลบรูปสินค้า">🗑️</button>
+                </div>
+                <label>
+                    <span>🔎 Zoom</span>
+                    <span id="zoomVal">100%</span>
+                </label>
+                <input type="range" id="zoomRange" min="10" max="250" step="1" value="100" oninput="manualZoom(this.value)">
+                <div class="hint-text">*คลิกที่รูปแล้วลากเพื่อจัดตำแหน่งได้</div>
+            </div>
+            
+            <!-- QR Control Group -->
+            <div class="control-group">
+                <div class="btn-row">
+                    <button class="btn btn-outline" onclick="document.getElementById('qrInput').click()">
+                        🏁 QR Code
+                    </button>
+                    <button class="btn btn-delete" onclick="resetImage('qrImgDisplay')" title="ลบ QR Code">🗑️</button>
+                </div>
+                <label>
+                    <span>📏 ขนาด QR</span>
+                    <span id="qrSizeVal">120px</span>
+                </label>
+                <input type="range" min="60" max="180" step="5" value="120" oninput="updateQRSize(this.value)">
+            </div>
+        </div>
+
+        <input type="file" id="productInput" accept="image/*" onchange="loadImage(this, 'productImgDisplay')">
+        <input type="file" id="qrInput" accept="image/*" onchange="loadImage(this, 'qrImgDisplay')">
+
+        <button class="btn" onclick="downloadPoster()">
+            💾 บันทึกเป็นรูปภาพ (JPG)
+        </button>
+    </div>
+
+    <div class="poster-wrapper">
+        <div class="poster-container portrait" id="poster">
+            
+            <div class="visual-area" id="visualArea">
+                <img id="productImgDisplay" src="https://images.unsplash.com/photo-1616400619175-5beda3a17896?q=80&w=1000&auto=format&fit=crop" alt="Product">
+                <div class="overlay-gradient"></div>
+            </div>
+
+            <div class="layout-layer">
+                <div class="poster-header">
+                    <div class="brand-name editable" contenteditable="true">PAÑPURI</div>
+                    <div class="tagline editable" contenteditable="true">WELLNESS & LIFESTYLE</div>
+                </div>
+
+                <div class="content-area">
+                    <div class="main-headline editable" contenteditable="true">AI 智能导购助手</div>
+                    <div class="sub-headline editable" contenteditable="true">Scan to Discover Your Scent</div>
+
+                    <div class="feature-pills">
+                        <div class="pill editable" contenteditable="true">📸 拍照识别 (Photo ID)</div>
+                        <div class="pill editable" contenteditable="true">🌿 成分解析 (Ingredients)</div>
+                    </div>
+
+                    <div class="qr-wrapper" id="qrWrapper">
+                        <img id="qrImgDisplay" src="https://upload.wikimedia.org/wikipedia/commons/d/d0/Qr_code_border.svg" alt="QR Code">
+                    </div>
+
+                    <div class="footer-text">
+                        <div class="editable" contenteditable="true">扫码开启 AI 专属顾问</div>
+                        <div class="footer-highlight editable" contenteditable="true">
+                            *如微信无法打开，请选择“在浏览器打开”
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Image State Management ---
+        let imgState = {
+            scale: 1,
+            x: 0,
+            y: 0,
+            originalWidth: 0,
+            originalHeight: 0,
+            containerWidth: 0,
+            containerHeight: 0
+        };
+        
+        let isDragging = false;
+        let startX, startY;
+
+        // Init Default Image
+        window.onload = function() {
+            const img = document.getElementById('productImgDisplay');
+            img.onload = () => initImagePosition(img);
+            // Wait for CSS layout
+            setTimeout(() => initImagePosition(img), 200);
+            
+            // Setup Dragging
+            const visualArea = document.getElementById('visualArea');
+            visualArea.addEventListener('mousedown', startDrag);
+            window.addEventListener('mousemove', drag);
+            window.addEventListener('mouseup', endDrag);
+        };
+
+        function setOrientation(mode) {
+            const poster = document.getElementById('poster');
+            const btnP = document.getElementById('btn-portrait');
+            const btnL = document.getElementById('btn-landscape');
+
+            if (mode === 'portrait') {
+                poster.classList.remove('landscape'); poster.classList.add('portrait');
+                btnP.classList.add('active'); btnL.classList.remove('active');
+            } else {
+                poster.classList.remove('portrait'); poster.classList.add('landscape');
+                btnL.classList.add('active'); btnP.classList.remove('active');
+            }
+            // Re-calc image position after layout change
+            setTimeout(() => initImagePosition(document.getElementById('productImgDisplay')), 100);
+        }
+
+        function loadImage(input, targetId) {
+            if (input.files && input.files[0]) {
+                var reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById(targetId);
+                    img.src = e.target.result;
+                    if(targetId === 'productImgDisplay') {
+                        img.onload = () => initImagePosition(img);
+                    }
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        // --- Core Image Logic: Cover & Center ---
+        function initImagePosition(img) {
+            if (!img.src) return;
+            const container = document.getElementById('visualArea');
+            imgState.containerWidth = container.offsetWidth;
+            imgState.containerHeight = container.offsetHeight;
+            imgState.originalWidth = img.naturalWidth;
+            imgState.originalHeight = img.naturalHeight;
+
+            // Calculate scale to "Cover"
+            const scaleX = imgState.containerWidth / imgState.originalWidth;
+            const scaleY = imgState.containerHeight / imgState.originalHeight;
+            let baseScale = Math.max(scaleX, scaleY);
+            
+            // Apply Base State
+            imgState.scale = baseScale;
+            imgState.x = (imgState.containerWidth - (imgState.originalWidth * baseScale)) / 2;
+            imgState.y = (imgState.containerHeight - (imgState.originalHeight * baseScale)) / 2;
+            
+            applyImageTransform();
+            
+            // Reset Slider to 100% (relative to cover)
+            document.getElementById('zoomRange').value = 100;
+            document.getElementById('zoomVal').innerText = "100%";
+        }
+
+        function manualZoom(val) {
+            // Recalculate base "cover" scale first
+            const scaleX = imgState.containerWidth / imgState.originalWidth;
+            const scaleY = imgState.containerHeight / imgState.originalHeight;
+            let baseScale = Math.max(scaleX, scaleY);
+
+            const zoomFactor = val / 100;
+            imgState.scale = baseScale * zoomFactor;
+            
+            document.getElementById('zoomVal').innerText = val + "%";
+            applyImageTransform();
+        }
+
+        function startDrag(e) {
+            e.preventDefault();
+            isDragging = true;
+            startX = e.clientX - imgState.x;
+            startY = e.clientY - imgState.y;
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            imgState.x = e.clientX - startX;
+            imgState.y = e.clientY - startY;
+            applyImageTransform();
+        }
+
+        function endDrag() {
+            isDragging = false;
+        }
+
+        function applyImageTransform() {
+            const img = document.getElementById('productImgDisplay');
+            img.style.width = (imgState.originalWidth * imgState.scale) + 'px';
+            img.style.height = (imgState.originalHeight * imgState.scale) + 'px';
+            img.style.left = imgState.x + 'px';
+            img.style.top = imgState.y + 'px';
+        }
+
+        function resetImage(targetId) {
+            if(targetId === 'productImgDisplay') {
+                 document.getElementById('productImgDisplay').src = "https://images.unsplash.com/photo-1616400619175-5beda3a17896?q=80&w=1000&auto=format&fit=crop";
+                 document.getElementById('productInput').value = "";
+            } else {
+                 document.getElementById('qrImgDisplay').src = "https://upload.wikimedia.org/wikipedia/commons/d/d0/Qr_code_border.svg";
+                 document.getElementById('qrInput').value = "";
+            }
+        }
+
+        function updateQRSize(val) {
+            const wrapper = document.getElementById('qrWrapper');
+            wrapper.style.width = val + 'px';
+            wrapper.style.height = val + 'px';
+            document.getElementById('qrSizeVal').innerText = val + 'px';
+        }
+
+        function downloadPoster() {
+            const poster = document.getElementById('poster');
+            // scale: 4 for High Quality Print
+            html2canvas(poster, { 
+                scale: 4,
+                useCORS: true, 
+                allowTaint: true 
+            }).then(canvas => {
+                var link = document.createElement('a');
+                link.download = 'Panpuri-Poster-HQ.jpg';
+                link.href = canvas.toDataURL("image/jpeg", 0.95);
+                link.click();
+            });
+        }
+    </script>
+</body>
+</html>
